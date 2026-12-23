@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "wetterwelt-v8";
+const CACHE_NAME = "wetterwelt-v9";
 
 const DATEIEN = [
     "./",
@@ -8,7 +8,10 @@ const DATEIEN = [
     "./script.js",
     "./manifest.json",
     "./chart.umd.js",
-    "./favicon/image.png"
+    "./favicon/image.png",
+    "./favicon/icon-192.png",
+    "./favicon/icon-512.png",
+    "./favicon/apple-touch-icon.png"
 ];
 self.addEventListener("install", function (event) {
 

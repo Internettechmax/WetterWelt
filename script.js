@@ -1815,7 +1815,7 @@ standortButton.addEventListener("click", function () {
 
                 } else {
 
-                    document.getElementById("stadt-anzeige").textContent = "Unebkannter Ort";
+                    document.getElementById("stadt-anzeige").textContent = "Unbekannter Ort";
 
                 }
 
