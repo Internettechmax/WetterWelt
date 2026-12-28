@@ -1,4 +1,6 @@
-const apiURL = "https://api.open-meteo.com/v1/forecast?latitude=48.7665&longitude=11.4258&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto";
+function erstelleWetterURL(ort) {
+    return `https://api.open-meteo.com/v1/forecast?latitude=${ort.latitude}&longitude=${ort.longitude}&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,wind_speed_10m,weather_code&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto`;
+}
 
  
 
@@ -92,30 +94,44 @@ function zeigeFavoriten() {
 
  
 
-function ladeWetterfuerOrt(ort) { if (!navigator.onLine) {
-    sucheStadtOffline(ort.name);
-    return;
+// Nur die zuletzt gestartete Abfrage darf die Anzeige ändern
+let ladeNummer = 0;
+
+function ladeUndZeige(ort, beiFehler) {
+    ladeNummer++;
+    const nummer = ladeNummer;
+
+    fetch(erstelleWetterURL(ort))
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error("Wetterdaten konnten nicht geladen werden.");
+            }
+
+            return response.json();
+        })
+        .then(function (wetterdaten) {
+            if (nummer !== ladeNummer) return;
+
+            aktuellerOrt = ort;
+            zeigeWetter(wetterdaten);
+        })
+        .catch(function (fehler) {
+            console.log("Wetterdaten konnten nicht geladen werden:", fehler);
+
+            if (nummer === ladeNummer) beiFehler();
+        });
 }
 
-    aktuellerOrt = ort;
+function ladeWetterfuerOrt(ort) {
+    if (!navigator.onLine) {
+        sucheStadtOffline(ort.name);
+        return;
+    }
 
-    document.getElementById("stadt-anzeige").textContent = ort.name;
-
- 
-
-    const neueWetterURL = `https://api.open-meteo.com/v1/forecast?latitude=${ort.latitude}&longitude=${ort.longitude}&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto`;
-
- 
-
-    fetch(neueWetterURL)
-
-    .then(response => response.json())
-
-    .then(zeigeWetter);
-
+    ladeUndZeige(ort, function () {
+        sucheStadtOffline(ort.name);
+    });
 }
-
- 
 
 const favoritHinzufuegen = document.getElementById("favorit-hinzufuegen");
 
@@ -771,8 +787,10 @@ function erstelleZusatzsymbole(temperatur, windgeschwindigkeit, regenwahrscheinl
 
  
 
-function zeigeWetter(wetterdaten) {
-    speichereStadtOffline(aktuellerOrt, wetterdaten);
+// zuSpeichern: beim Offline-Anzeigen die unveränderten Originaldaten
+function zeigeWetter(wetterdaten, zuSpeichern = wetterdaten) {
+    document.getElementById("stand-anzeige").hidden = true;
+    speichereStadtOffline(aktuellerOrt, zuSpeichern);
     zeigeRegenprognose(wetterdaten);
  
 
@@ -780,7 +798,7 @@ function zeigeWetter(wetterdaten) {
 
     "letzteWetterdaten",
 
-    JSON.stringify(wetterdaten)
+    JSON.stringify(zuSpeichern)
 
 );
 
@@ -944,9 +962,14 @@ const uhrzeiten = wetterdaten.hourly.time;
 
 const temperaturen = wetterdaten.hourly.temperature_2m
 
-const naechste24Stunden = uhrzeiten.slice(0, 24);
+// Diagramm beginnt um 0 Uhr des angezeigten Tages
+const tagesBeginn = Math.max(0, uhrzeiten.findIndex(zeit =>
+    zeit.slice(0, 10) === wetterdaten.current.time.slice(0, 10)
+));
 
-const naechste24Temperaturen = temperaturen.slice(0, 24);
+const naechste24Stunden = uhrzeiten.slice(tagesBeginn, tagesBeginn + 24);
+
+const naechste24Temperaturen = temperaturen.slice(tagesBeginn, tagesBeginn + 24);
 
  
 
@@ -1576,31 +1599,7 @@ if (navigator.onLine) {
 
  
 
-    fetch(apiURL)
-
-        .then(response => {
-
-            if (!response.ok) {
-
-                throw new Error("Wetterdaten konnten nicht geladen werden.");
-
-            }
-
-            return response.json();
-
-        })
-
-        .then(zeigeWetter)
-
-        .catch(function (fehler) {
-
-            console.log("Wetterdaten konnten nicht geladen werden:", fehler);
-
-            ladeGespeicherteWetterdaten();
-
-        });
-
- 
+    ladeUndZeige(aktuellerOrt, ladeGespeicherteWetterdaten);
 
 } else {
 
@@ -1650,202 +1649,108 @@ suchenButton.addEventListener("click", function () {
  
 
     fetch(geocodingURL)
-
- 
-
         .then(response => response.json())
-
- 
-
         .then(ortsdaten => {
 
-           
-
             if (ortsdaten.results && ortsdaten.results.length > 0) {
-
- 
-
                 const ort = ortsdaten.results[0];
 
- 
-
-                const stadtName = ort.name;
-
-                const breitengrad = ort.latitude;
-
-                const laengengrad = ort.longitude;
-
- 
-
-                aktuellerOrt = {
-
-                    name: stadtName,
-
-                    latitude: breitengrad,
-
-                    longitude: laengengrad
-
- 
-
-                };
-
- 
-
-                localStorage.setItem(
-
-                    "letzterOrt",
-
-                    JSON.stringify(aktuellerOrt)
-
-                );
-
- 
-
-                document.getElementById("stadt-anzeige").textContent = stadtName;
-
- 
-
-                console.log("Stadt:", stadtName);
-
-                console.log("Breitengrad", breitengrad);
-
-                console.log("Längengrad:", laengengrad);
-
- 
-
-                const neueWetterURL = `https://api.open-meteo.com/v1/forecast?latitude=${breitengrad}&longitude=${laengengrad}&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto`;
-
- 
-
-                fetch(neueWetterURL)
-
- 
-
-                    .then(response => response.json())
-
- 
-
-                    .then(zeigeWetter);
-
-   
-
-            }
-
- 
-
-            else {
-
- 
-
+                ladeWetterfuerOrt({
+                    name: ort.name,
+                    latitude: ort.latitude,
+                    longitude: ort.longitude
+                });
+            } else {
                 alert("Die eingegebene Stadt wurde leider nicht gefunden.");
-
- 
-
             }
-
+        })
+        .catch(function (fehler) {
+            console.log("Stadtsuche fehlgeschlagen:", fehler);
+            sucheStadtOffline(stadt);
         });
-
- 
 
 });
 
- 
+// Suche auch mit der Enter-Taste starten
+stadtEingabe.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+        suchenButton.click();
+    }
+});
 
 standortButton.addEventListener("click", function () {
 
+    // Ohne Internet den zuletzt gespeicherten Standort anzeigen
+    if (!navigator.onLine) {
+        zeigeLetztenStandort();
+        return;
+    }
+
     navigator.geolocation.getCurrentPosition(function (position) {
 
- 
-
         const breitengrad = position.coords.latitude;
-
         const laengengrad = position.coords.longitude;
 
- 
-
-        console.log("Mein Breitengrad:", breitengrad);
-
-        console.log("Mein Längengrad:", laengengrad);
-
- 
-
-        aktuellerOrt = {
-
-            name: "Mein Standort",
-
-            latitude: breitengrad,
-
-            longitude: laengengrad
-
-        };
-
- 
+        ladeNummer++;
+        const nummer = ladeNummer;
 
         const ortsURL = `https://nominatim.openstreetmap.org/reverse?lat=${breitengrad}&lon=${laengengrad}&format=jsonv2&accept-language=de`;
 
- 
-
-        fetch(ortsURL)
-
+        // Ohne Stadtnamen geht es trotzdem weiter, dann mit null
+        const nameAbfrage = fetch(ortsURL, { signal: AbortSignal.timeout(5000) })
             .then(response => response.json())
-
             .then(adressdaten => {
-
                 const adresse = adressdaten.address;
 
- 
-
-                const stadt =
-
-                    adresse.city ||
-
+                return adresse.city ||
                     adresse.town ||
-
                     adresse.village ||
-
                     adresse.municipality ||
-
-                    adresse.hamlet;
-
- 
-
-                if (stadt) {
-
-                    document.getElementById("stadt-anzeige").textContent = stadt;
-
-                } else {
-
-                    document.getElementById("stadt-anzeige").textContent = "Unbekannter Ort";
-
-                }
-
+                    adresse.hamlet ||
+                    null;
             })
-
             .catch(fehler => {
-
                 console.log("Fehler bei der Stadtnamenermittlung:", fehler);
-
-                document.getElementById("stadt-anzeige").textContent = "Mein Standort";
-
+                return null;
             });
 
- 
+        const wetterAbfrage = fetch(erstelleWetterURL({
+            latitude: breitengrad,
+            longitude: laengengrad
+        })).then(response => {
+            if (!response.ok) {
+                throw new Error("Wetterdaten konnten nicht geladen werden.");
+            }
 
-        document.getElementById("stadt-anzeige").textContent = "Mein Standort";
+            return response.json();
+        });
 
- 
+        // Erst anzeigen und speichern, wenn Name und Wetter da sind
+        Promise.all([nameAbfrage, wetterAbfrage])
+            .then(function ([stadt, wetterdaten]) {
 
-        const neueWetterURL = `https://api.open-meteo.com/v1/forecast?latitude=${breitengrad}&longitude=${laengengrad}&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto`;
+                // Inzwischen wurde eine andere Stadt gewählt
+                if (nummer !== ladeNummer) return;
 
-   
+                aktuellerOrt = {
+                    name: stadt || "Mein Standort",
+                    latitude: breitengrad,
+                    longitude: laengengrad
+                };
 
-        fetch(neueWetterURL)
+                if (stadt) {
+                    speichereLetztenStandort(aktuellerOrt, wetterdaten);
+                }
 
-            .then(response => response.json())
+                zeigeWetter(wetterdaten);
+            })
+            .catch(function (fehler) {
+                console.log("Standortwetter konnte nicht geladen werden:", fehler);
 
-            .then(zeigeWetter);
-
-   
+                if (nummer === ladeNummer) {
+                    zeigeLetztenStandort();
+                }
+            });
 
     },
 
@@ -1903,7 +1808,7 @@ if ("serviceWorker" in navigator) {
 
             .catch(function (fehler) {
 
-                console.log("Service Worker Registration feglgeschlagen:", fehler);
+                console.log("Service Worker Registration fehlgeschlagen:", fehler);
 
             });
 
@@ -1914,54 +1819,98 @@ if ("serviceWorker" in navigator) {
  
 
 function ladeGespeicherteWetterdaten() {
+    const wetterdaten = JSON.parse(localStorage.getItem("letzteWetterdaten"));
+    const ort = JSON.parse(localStorage.getItem("letzterOrt")) || aktuellerOrt;
 
- 
-
-    const gespeicherteDaten = localStorage.getItem("letzteWetterdaten");
-
-    const gespeicherterOrt = localStorage.getItem("letzterOrt");
-
- 
-
-    if (gespeicherteDaten) {
-
- 
-
-        if (gespeicherterOrt) {aktuellerOrt = JSON.parse(gespeicherterOrt);
-
-        }
-
- 
-
-        document.getElementById("stadt-anzeige").textContent = aktuellerOrt.name;
-
- 
-
-        const wetterdaten = JSON.parse(gespeicherteDaten);
-
- 
-
-        zeigeWetter(wetterdaten);
-
- 
-
-        console.log("Gespeicherte Wetterdaten wurden geladen.");
-
- 
-
-    } else {
-
- 
-
+    if (!wetterdaten) {
         console.log("Keine gespeicherten Wetterdaten vorhanden.");
-
- 
-
+        document.getElementById("wetterbeschreibung").textContent =
+            "Wetterdaten konnten nicht geladen werden. " +
+            "Bitte prüfe deine Internetverbindung und lade die Seite neu.";
+        return;
     }
 
+    zeigeGespeichertesWetter(ort, wetterdaten);
 }
 
- 
+/* GESPEICHERTES WETTER ANZEIGEN */
+
+// Nimmt aus der gespeicherten Vorhersage die Werte für die jetzige Stunde.
+// Gibt null zurück, wenn die Vorhersage nicht so weit reicht.
+function berechneWetterFuerJetzt(wetterdaten) {
+    const jetzt = new Date(Date.now() + (wetterdaten.utc_offset_seconds || 0) * 1000)
+        .toISOString()
+        .slice(0, 16);
+
+    const stunde = jetzt.slice(0, 13);
+
+    // Noch dieselbe Stunde: Der geladene Wert ist genauer
+    if (stunde === wetterdaten.current.time.slice(0, 13)) return null;
+
+    const stundenwerte = wetterdaten.hourly;
+    const index = stundenwerte.time.findIndex(zeit => zeit.slice(0, 13) === stunde);
+
+    if (index === -1 || stundenwerte.temperature_2m[index] === null) return null;
+
+    const current = { ...wetterdaten.current, time: jetzt };
+
+    // Ältere Speicherstände haben noch keinen stündlichen Wind und Wettercode
+    for (const feld of [
+        "temperature_2m",
+        "apparent_temperature",
+        "relative_humidity_2m",
+        "wind_speed_10m",
+        "weather_code"
+    ]) {
+        current[feld] = stundenwerte[feld]?.[index] ?? current[feld];
+    }
+
+    return { ...wetterdaten, current: current };
+}
+
+function zeigeGespeichertesWetter(ort, wetterdaten) {
+    // Noch laufende Abfragen sollen diese Anzeige nicht überschreiben
+    ladeNummer++;
+    aktuellerOrt = ort;
+
+    const vorhersage = berechneWetterFuerJetzt(wetterdaten);
+
+    zeigeWetter(vorhersage || wetterdaten, wetterdaten);
+
+    // Zeitpunkt der geladenen Daten, umgerechnet aus der Ortszeit der Stadt
+    const zeitpunkt = new Date(
+        Date.parse(wetterdaten.current.time + "Z") -
+        (wetterdaten.utc_offset_seconds || 0) * 1000
+    ).toLocaleString("de-DE", {
+        dateStyle: "short",
+        timeStyle: "short"
+    });
+
+    const standAnzeige = document.getElementById("stand-anzeige");
+    standAnzeige.textContent = vorhersage
+        ? `Offline – Vorhersage vom ${zeitpunkt} Uhr`
+        : `Offline – Stand: ${zeitpunkt} Uhr`;
+    standAnzeige.hidden = false;
+}
+
+// Direkt nach dem Verbinden kann die erste Abfrage noch fehlschlagen,
+// deshalb wird es nach 3 Sekunden erneut versucht
+function ladeNachVerbindung(weitereVersuche) {
+    ladeUndZeige(aktuellerOrt, function () {
+        ladeGespeicherteWetterdaten();
+
+        if (weitereVersuche === 0) return;
+
+        const nummer = ladeNummer;
+
+        setTimeout(function () {
+            // Nur wenn inzwischen nichts anderes geladen wurde
+            if (nummer === ladeNummer && navigator.onLine) {
+                ladeNachVerbindung(weitereVersuche - 1);
+            }
+        }, 3000);
+    });
+}
 
 window.addEventListener("offline", function () {
 
@@ -1973,7 +1922,7 @@ window.addEventListener("offline", function () {
 
     console.log("Internetverbindung wiederhergestellt.");
 
-    ladeWetterfuerOrt(aktuellerOrt);
+    ladeNachVerbindung(2);
 
 });
 
@@ -2073,14 +2022,40 @@ function sucheStadtOffline(name) {
     const eintrag = staedte[schluessel];
 
     if (eintrag) {
-        aktuellerOrt = eintrag.ort;
-        zeigeWetter(eintrag.wetterdaten);
+        zeigeGespeichertesWetter(eintrag.ort, eintrag.wetterdaten);
     } else {
         alert(
             "Diese Stadt ist noch nicht offline gespeichert. " +
             "Suche sie zuerst einmal mit Internet."
         );
     }
+}
+
+/* LETZTER STANDORT FÜR DEN OFFLINE-MODUS */
+
+function speichereLetztenStandort(ort, wetterdaten) {
+    try {
+        localStorage.setItem("letzterStandort", JSON.stringify({
+            ort: ort,
+            wetterdaten: wetterdaten
+        }));
+    } catch (fehler) {
+        console.warn("Offline-Speicher voll:", fehler);
+    }
+}
+
+function zeigeLetztenStandort() {
+    const eintrag = JSON.parse(localStorage.getItem("letzterStandort"));
+
+    if (!eintrag) {
+        alert(
+            "Dein Standort ist noch nicht offline gespeichert. " +
+            "Drücke einmal mit Internet auf „Meinen Standort verwenden“."
+        );
+        return;
+    }
+
+    zeigeGespeichertesWetter(eintrag.ort, eintrag.wetterdaten);
 }
 
 /* AKTIVITÄTEN-CHECK */

@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "wetterwelt-v9";
+const CACHE_NAME = "wetterwelt-v13";
 
 const DATEIEN = [
     "./",
